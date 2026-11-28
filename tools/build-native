@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""I build and package a standalone Linux or macOS process plugin."""
+"""I build and package a standalone Linux, macOS or Windows process plugin."""
 import argparse
 import hashlib
 import json
@@ -17,7 +17,7 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--target-dir", type=Path, default=root / "target")
 parser.add_argument("--binary", type=Path, help="Package an already built release executable")
 args = parser.parse_args()
-subprocess.run(["python3", str(root / "tools/verify-vendor")], check=True)
+subprocess.run([sys.executable, str(root / "tools/verify-vendor")], check=True)
 if args.binary:
     binary = args.binary.resolve()
 else:
@@ -35,7 +35,7 @@ else:
     environment.pop("RUSTFLAGS", None)
     environment["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(flags)
     subprocess.run(build, check=True, env=environment)
-    binary = args.target_dir / "release/plugin"
+    binary = args.target_dir / "release" / ("plugin.exe" if sys.platform == "win32" else "plugin")
 payload = binary.read_bytes()
 # I label the executable itself, including when --binary comes from another machine.
 if payload[:4] == b"\x7fELF" and payload[4:6] == b"\x02\x01":
@@ -44,8 +44,12 @@ if payload[:4] == b"\x7fELF" and payload[4:6] == b"\x02\x01":
 elif payload[:4] == b"\xcf\xfa\xed\xfe":
     architecture = {0x1000007: "x86_64", 0x100000c: "aarch64"}.get(struct.unpack_from("<I", payload, 4)[0])
     system = "macos"
+elif payload[:2] == b"MZ" and payload[struct.unpack_from("<I", payload, 60)[0]:][:4] == b"PE\0\0":
+    machine = struct.unpack_from("<H", payload, struct.unpack_from("<I", payload, 60)[0] + 4)[0]
+    architecture = {0x8664: "x86_64", 0xAA64: "aarch64"}.get(machine)
+    system = "windows"
 else:
-    parser.error("The executable must be a 64-bit Linux ELF or macOS Mach-O binary.")
+    parser.error("The executable must be a 64-bit Linux ELF, macOS Mach-O or Windows PE binary.")
 if architecture is None:
     parser.error("The executable architecture is not supported.")
 manifest = json.loads((root / "manifest.json").read_text())
@@ -57,7 +61,8 @@ licenses = "\n\n".join(f"{path.name}\n{'=' * len(path.name)}\n{path.read_text()}
 with zipfile.ZipFile(package, "w", compression=zipfile.ZIP_DEFLATED) as archive:
     for name in ["manifest.json", "icon.svg", "README.md", "LICENSE", "SOURCES.json", "Cargo.lock", "THIRD-PARTY-NOTICES.txt", "priority-queue-source.tar.gz"]:
         archive.write(root / name, name)
-    info = zipfile.ZipInfo("plugin")
+    # Windows finds a program by its extension, and the host looks for plugin.exe there.
+    info = zipfile.ZipInfo("plugin.exe" if system == "windows" else "plugin")
     info.external_attr = (0o100755 << 16)
     info.compress_type = zipfile.ZIP_DEFLATED
     archive.writestr(info, payload)
