@@ -104,9 +104,9 @@ outbound firewall for librespot's regional access points and audio CDNs.
 
 ## Limits
 
-- Genre discovery runs only on request: at most six search calls, ten results per
+- Genre discovery runs only on request: at most two search calls, ten results per
   call, 24 seconds total and 20 cards per shelf. Snapshots reuse the existing
-  account-scoped bounded cache for 20 minutes. Refresh rechecks the API after
+  account-scoped bounded cache for the rest of the day. Refresh rechecks the API after
   the existing one-minute coalescing window; transient failures retain a usable
   previous snapshot. No background polling is added.
 
