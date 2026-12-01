@@ -341,7 +341,7 @@ impl Client {
                     && !value.is_empty()
                     && value
                         .split(',')
-                        .all(|kind| matches!(kind, "track" | "album" | "artist"))
+                        .all(|kind| matches!(kind, "track" | "album" | "artist" | "playlist"))
             })
         {
             bail!("Invalid catalogue search request.");
