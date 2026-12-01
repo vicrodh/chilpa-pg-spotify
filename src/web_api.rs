@@ -216,9 +216,19 @@ impl Client {
             }
             probe
         };
+        // The shared grant spends another app's quota, so it is counted apart.
+        let counted = if source == WebSource::Shared {
+            format!("/shared{path}")
+        } else {
+            path.to_owned()
+        };
         let result = async {
             let token = self.refresh_for(source, None).await?;
             let request = |token: String| {
+                self.usage
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner())
+                    .count(&counted);
                 let mut request = self
                     .http
                     .request(method.clone(), format!("{}{path}", self.api_base))
@@ -268,6 +278,14 @@ impl Client {
                     .is_some_and(|v| {
                         v.pointer("/error/reason").and_then(Value::as_str) == Some("QUOTA_EXCEEDED")
                     });
+                if quota {
+                    // Whether one QUOTA_EXCEEDED leaves other routes answering is
+                    // not published; counting where it lands answers that.
+                    self.usage
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner())
+                        .count(&format!("/quota{counted}"));
+                }
                 limiter.lock().await.record(
                     path,
                     seconds,
@@ -525,6 +543,21 @@ mod tests {
                 [vec!["/artists"], routes.to_vec()].concat()
             );
         }
+    }
+
+    #[tokio::test]
+    async fn quota_exceeded_is_counted_where_it_lands() {
+        let quota = r#"{"error":{"status":429,"reason":"QUOTA_EXCEEDED"}}"#;
+        let (client, _dir, worker) =
+            crate::fixtures::client(vec![(429, quota.into()), (429, "{}".into())]).await;
+        assert!(client.enrichment_get("/artists", &[]).await.is_err());
+        assert!(client.api(Method::GET, "/me/tracks", &[]).await.is_err());
+        assert_eq!(worker.join().unwrap().len(), 2);
+        let usage = client.usage.lock().unwrap();
+        assert_eq!(usage.today("artists"), 1);
+        assert_eq!(usage.today("me/tracks"), 1);
+        assert_eq!(usage.today("quota/artists"), 1);
+        assert_eq!(usage.today("quota/me/tracks"), 0);
     }
 
     #[tokio::test]

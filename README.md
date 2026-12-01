@@ -129,6 +129,10 @@ outbound firewall for librespot's regional access points and audio CDNs.
   restarts. Cached answers still apply. Enrichment Web API 429s honor Retry-After
   for their route family only; they do not pause library, album or search routes.
   Ordinary Web API rolling 429s still pause the grant.
+- Web API requests are counted by route family and UTC day in
+  `web-api-usage.json` in the plugin data folder; seven days are kept. Requests
+  through a shared grant are counted under `shared/`, and each `QUOTA_EXCEEDED`
+  answer under `quota/` with its route.
 - The account snapshot `library-enrichment:v1` records `artist_genres`,
   `album_label`, and `track_credits`. Each contains Unix
   seconds in `at`, a fixed `outcome`, `asked`, `with_data`, and `cached` counts.

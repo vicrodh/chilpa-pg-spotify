@@ -104,6 +104,7 @@ pub struct Client {
     pub(crate) partner_limits: Mutex<crate::limits::Limits>,
     rate_path: PathBuf,
     pub(crate) shared_limits: Mutex<crate::limits::Limits>,
+    pub(crate) usage: std::sync::Mutex<crate::usage::Usage>,
     pub(crate) primary_refresh: Mutex<()>,
     pub(crate) shared_refresh: Mutex<()>,
     advanced: Mutex<bool>,
@@ -159,6 +160,9 @@ impl Client {
             shared_limits: Mutex::new(crate::limits::Limits::load(
                 &data.join("shared-rate-limit.json"),
                 &shared_identity,
+            )),
+            usage: std::sync::Mutex::new(crate::usage::Usage::load(
+                &data.join("web-api-usage.json"),
             )),
             primary_refresh: Mutex::new(()),
             shared_refresh: Mutex::new(()),
