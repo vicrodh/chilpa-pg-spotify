@@ -5,6 +5,7 @@ mod discover;
 mod enrichment;
 #[cfg(test)]
 mod fixtures;
+mod genre_discovery;
 mod i18n;
 mod limits;
 mod lyrics;
@@ -98,7 +99,7 @@ impl Service {
 }
 
 fn capabilities() -> Value {
-    json!({"protocol":1,"capabilities":{"auth":"browser","search":true,"pages":true,"home":true,
+    json!({"protocol":1,"capabilities":{"auth":"browser","search":true,"pages":true,"genre_discovery":1,"home":true,
         "resolve":true,"favorites":true,"library":["albums","tracks","artists","playlists"],
         "playlist_edit":true,"folder_edit":false,"scene_search_limit":5,"track_lyrics":1}})
 }

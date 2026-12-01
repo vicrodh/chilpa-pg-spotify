@@ -48,6 +48,13 @@ class Protocol(unittest.TestCase):
         self.assertEqual({row["id"] for row in replies}, set(range(2, 14)))
         self.assertTrue(all(row["result"]["signed_in"] is False for row in replies))
 
+    def test_genre_page_requires_a_valid_filter_and_connected_account(self):
+        self.send(2, "page.get", {"ref": "genre-discovery", "filters": {"genre": ""}})
+        self.assertEqual(self.receive()["error"]["message"], "Invalid genre name.")
+        self.send(3, "page.get", {"ref": "genre-discovery", "filters": {"genre": "Rock"}})
+        self.assertEqual(self.receive()["error"]["message"],
+                         "Connect your account in Spotify plugin settings.")
+
     def test_settings_sign_in_and_cancellation(self):
         self.send(2, "settings.open", {})
         initial = self.receive()["result"]

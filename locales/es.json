@@ -151,5 +151,10 @@
   "The radio is still loading. Refresh it to try again.": "La radio todavía se está cargando. Actualízala para volver a intentarlo.",
   "No tracks are available for this radio.": "No hay canciones disponibles para esta radio.",
   "Overview": "Vista general",
-  "Radio": "Radio"
+  "Radio": "Radio",
+  "Artists": "Artistas",
+  "Invalid genre name.": "El nombre del género no es válido.",
+  "Invalid catalogue date.": "La fecha del catálogo no es válida.",
+  "Genre discovery took too long. Try again.": "La búsqueda por género tardó demasiado. Inténtalo de nuevo.",
+  "Spotify returned an invalid genre listing.": "Spotify devolvió una lista de género no válida."
 }
