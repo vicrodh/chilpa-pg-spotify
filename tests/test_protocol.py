@@ -196,6 +196,9 @@ class Folders(unittest.TestCase):
     def start(self, variables=None):
         # Not the data folder: the working directory and the home are elsewhere.
         environment = {"PATH": "/usr/bin:/bin", "HOME": str(self.root / "home"), **(variables or {})}
+        if os.name == "nt":
+            # Windows cannot start a networked process without SYSTEMROOT.
+            environment["SYSTEMROOT"] = os.environ["SYSTEMROOT"]
         child = subprocess.Popen([str(BINARY)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             stderr=subprocess.PIPE, text=True, cwd=self.root / "work", env=environment)
         self.addCleanup(child.stderr.close)

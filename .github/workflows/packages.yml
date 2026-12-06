@@ -4,6 +4,7 @@ on:
   pull_request:
   push:
     branches: [main]
+    tags: ['v*']
   workflow_dispatch:
 
 permissions:
@@ -19,7 +20,15 @@ env:
 
 jobs:
   linux:
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -34,7 +43,7 @@ jobs:
         run: python3 tools/check-package
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: spotify-linux-x86_64-${{ github.sha }}
+          name: spotify-linux-${{ matrix.arch }}-${{ github.sha }}
           path: |
             dist/*.zip
             dist/*.zip.sha256
@@ -43,8 +52,18 @@ jobs:
           retention-days: 30
 
   macos:
-    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: aarch64
+            runner: macos-15
+          - arch: x86_64
+            runner: macos-26-intel
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '14.0'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -52,7 +71,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@686976e191b89faba57d3206551f0f330d8cb249 # pinned installer
         with:
           toolchain: 1.96.0
-      - name: Test and package on Apple Silicon
+      - name: Test and package on macOS
         run: |
           cargo fetch --locked
           cargo test --locked --offline --bin plugin
@@ -62,10 +81,72 @@ jobs:
         run: python3 tools/check-package
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: spotify-macos-aarch64-${{ github.sha }}
+          name: spotify-macos-${{ matrix.arch }}-${{ github.sha }}
           path: |
             dist/*.zip
             dist/*.zip.sha256
             dist/package-check.json
           if-no-files-found: error
           retention-days: 30
+
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Keep the committed line endings
+        # The vendored sources are checked by hash; CRLF would change them.
+        run: |
+          git config --global core.longpaths true
+          git config --global core.autocrlf false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@686976e191b89faba57d3206551f0f330d8cb249 # pinned installer
+        with:
+          toolchain: 1.96.0
+      - name: Install NASM
+        run: |
+          choco install nasm --no-progress -y
+          echo "C:\Program Files\NASM" >> "$GITHUB_PATH"
+      - name: Test and package on Windows
+        run: |
+          cargo fetch --locked
+          cargo test --locked --offline --bin plugin
+          python tools/build-native
+          SPOTIFY_PLUGIN_BINARY="$PWD/target/release/plugin.exe" python -m unittest discover -s tests -v
+      - name: Verify and checksum the packages
+        run: python tools/check-package
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: spotify-windows-x86_64-${{ github.sha }}
+          path: |
+            dist/*.zip
+            dist/*.zip.sha256
+            dist/package-check.json
+          if-no-files-found: error
+          retention-days: 30
+
+  # A version tag gathers every platform's package into a draft release. It
+  # stays a draft until it is published by hand.
+  draft-release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [linux, macos, windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
+            --title "$TAG" --notes "Packages for every platform. Draft until published." \
+            artifacts/*.zip artifacts/*.zip.sha256
