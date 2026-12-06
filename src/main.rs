@@ -260,8 +260,14 @@ mod folder_tests {
 
     #[test]
     fn a_folder_comes_from_initialize_and_is_never_guessed() {
-        let named = folder(&json!({"data_dir": "/profile/data"}), "data_dir", UNSET).unwrap();
-        assert_eq!(named, PathBuf::from("/profile/data"));
+        // An absolute path in the platform's own form.
+        let absolute = if cfg!(windows) {
+            r"C:\profile\data"
+        } else {
+            "/profile/data"
+        };
+        let named = folder(&json!({"data_dir": absolute}), "data_dir", UNSET).unwrap();
+        assert_eq!(named, PathBuf::from(absolute));
         for params in [
             json!({}),
             json!({"data_dir": null}),

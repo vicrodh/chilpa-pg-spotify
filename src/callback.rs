@@ -205,6 +205,18 @@ fn denied(redirect: &str, state: &str, address: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The listener's outcome, once its task has recorded it. A fixed pause
+    /// raced it on Windows, whose coarse timer can wake the test first.
+    async fn settled(capture: &Capture) -> std::result::Result<String, String> {
+        for _ in 0..200 {
+            if let Some(outcome) = capture.take() {
+                return outcome;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("the capture recorded no outcome within two seconds");
+    }
     #[tokio::test]
     async fn callback_capture_ignores_foreign_state_and_accepts_the_browser_response() {
         let capture = Capture::bind("http://127.0.0.1:0/login", "expected", now() + 60)
@@ -228,8 +240,7 @@ mod tests {
                 .status(),
             200
         );
-        tokio::time::sleep(Duration::from_millis(10)).await;
-        let address = capture.take().unwrap().unwrap();
+        let address = settled(&capture).await.unwrap();
         assert_eq!(
             code(&capture.redirect, "expected", now() + 60, &address).unwrap(),
             "test"
@@ -261,12 +272,10 @@ mod tests {
         ))
         .await
         .unwrap();
-        tokio::time::sleep(Duration::from_millis(10)).await;
-        assert!(capture.take().unwrap().is_err());
+        assert!(settled(&capture).await.is_err());
         let expired = Capture::bind("http://127.0.0.1:0/login", "expected", 0)
             .await
             .unwrap();
-        tokio::time::sleep(Duration::from_millis(10)).await;
-        assert!(expired.take().unwrap().is_err());
+        assert!(settled(&expired).await.is_err());
     }
 }
