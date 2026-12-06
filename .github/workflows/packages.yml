@@ -112,6 +112,10 @@ jobs:
           choco install nasm --no-progress -y
           echo "C:\Program Files\NASM" >> "$GITHUB_PATH"
       - name: Test and package on Windows
+        env:
+          # Debug test builds outgrow Windows' smaller default thread stack;
+          # the release executable the folder tests run keeps the default.
+          RUST_MIN_STACK: '8388608'
         run: |
           cargo fetch --locked
           cargo test --locked --offline --bin plugin
