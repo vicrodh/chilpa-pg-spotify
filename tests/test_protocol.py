@@ -168,7 +168,8 @@ class Protocol(unittest.TestCase):
         self.send(2, "auth.logout", {})
         self.assertFalse(self.receive()["result"]["signed_in"])
         path = Path(self.directory.name) / "data/account.json"
-        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        if os.name != "nt":  # Windows keeps no POSIX mode; the data folder's ACL covers it.
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
         self.process.stdin.close()
         self.process.wait(timeout=5)
         self.process.stdin = open(os.devnull)
@@ -216,7 +217,7 @@ class Folders(unittest.TestCase):
         self.assertEqual(child.stderr.read(), "")
 
     def files(self):
-        return sorted(str(path.relative_to(self.root)) for path in self.root.rglob("*") if path.is_file())
+        return sorted(path.relative_to(self.root).as_posix() for path in self.root.rglob("*") if path.is_file())
 
     def save_a_preference(self, child):
         form = self.call(child, 2, "settings.open", {})["result"]
