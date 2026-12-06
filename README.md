@@ -1,7 +1,9 @@
 # Spotify for Chilpa
 
-This update targets **Chilpa 0.1.3** and its matching plugin contracts.
-Release and catalog publication are pending that host release.
+Version 0.3.11 works with Chilpa 0.1.3 and later. Packages exist for Linux
+(x86_64 and arm64), macOS (Apple Silicon and Intel) and Windows (x86_64); the
+Windows package needs Chilpa 0.1.4 or later. Each package is loaded in the
+released Chilpa 0.1.4 on its own platform before it ships.
 
 Spotify search, library, discovery and playback through Chilpa's native process
 plugin API. All provider code and account handling live in this repository;
@@ -37,7 +39,8 @@ existing normalization stage; the plugin applies no additional gain.
 ## Requirements
 
 - A Chilpa host with native process plugin support.
-- Linux x86_64 or macOS Apple Silicon. macOS requires a host with the native
+- Linux (x86_64 or arm64), macOS (Apple Silicon or Intel) or Windows (x86_64,
+  Chilpa 0.1.4 or later). macOS requires a host with the native
   sandbox enabled; installing the ZIP does not add that runtime to older hosts.
 - Spotify Premium for audio playback. Account restrictions and application
   quotas can also affect browsing.
