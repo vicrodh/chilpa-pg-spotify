@@ -1,7 +1,7 @@
 {
   "id": "app.chilpa.spotify",
   "name": "Spotify",
-  "version": "0.3.11",
+  "version": "0.3.12",
   "api_version": 1,
   "kind": "source",
   "runtime": "process",

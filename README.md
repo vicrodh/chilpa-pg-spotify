@@ -107,9 +107,9 @@ outbound firewall for librespot's regional access points and audio CDNs.
 
 ## Limits
 
-- Genre discovery runs only on request: at most six search calls, ten results per
+- Genre discovery runs only on request: at most two search calls, ten results per
   call, 24 seconds total and 20 cards per shelf. Snapshots reuse the existing
-  account-scoped bounded cache for 20 minutes. Refresh rechecks the API after
+  account-scoped bounded cache for the rest of the day. Refresh rechecks the API after
   the existing one-minute coalescing window; transient failures retain a usable
   previous snapshot. No background polling is added.
 
@@ -132,6 +132,12 @@ outbound firewall for librespot's regional access points and audio CDNs.
   restarts. Cached answers still apply. Enrichment Web API 429s honor Retry-After
   for their route family only; they do not pause library, album or search routes.
   Ordinary Web API rolling 429s still pause the grant.
+- A search sends one request for all four categories, unless a personal app and
+  a shared grant each answer a half. Answers are reused for six hours.
+- Web API requests are counted by route family and UTC day in
+  `web-api-usage.json` in the plugin data folder; seven days are kept. Requests
+  through a shared grant are counted under `shared/`, and each `QUOTA_EXCEEDED`
+  answer under `quota/` with its route.
 - The account snapshot `library-enrichment:v1` records `artist_genres`,
   `album_label`, and `track_credits`. Each contains Unix
   seconds in `at`, a fixed `outcome`, `asked`, `with_data`, and `cached` counts.

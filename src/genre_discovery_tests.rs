@@ -23,12 +23,7 @@ async fn genre_filters_produce_deduplicated_recent_albums_and_openable_artists()
         (
             "/search?q=genre:\"indie rock\"",
             200,
-            artist_page(vec![artist(1), artist(1), Value::Null], true),
-        ),
-        (
-            "/search?q=genre:\"indie rock\"",
-            200,
-            artist_page(vec![artist(2)], false),
+            artist_page(vec![artist(1), artist(1), Value::Null, artist(2)], true),
         ),
         (
             "/search?q=genre:\"indie rock\" year:2026-2026",
@@ -85,14 +80,9 @@ async fn malformed_and_refused_genres_are_errors_but_valid_empty_genres_are_empt
 }
 
 #[tokio::test]
-async fn pagination_is_bounded_even_when_provider_repeats_the_same_page() {
+async fn one_page_per_branch_even_when_the_provider_offers_more() {
     let body = artist_page(vec![artist(1)], true);
-    let (client, _dir, worker) = routed(vec![
-        ("/search?q=genre:\"rock\"", 200, body.clone()),
-        ("/search?q=genre:\"rock\"", 200, body.clone()),
-        ("/search?q=genre:\"rock\"", 200, body),
-    ])
-    .await;
+    let (client, _dir, worker) = routed(vec![("/search?q=genre:\"rock\"", 200, body)]).await;
     assert_eq!(
         client
             .genre_rows("genre:\"rock\"", "artist", 20)
@@ -102,8 +92,8 @@ async fn pagination_is_bounded_even_when_provider_repeats_the_same_page() {
         1
     );
     let paths = worker.join().unwrap();
-    assert_eq!(paths.len(), 3);
-    assert!(paths[2].contains("offset=20"));
+    assert_eq!(paths.len(), 1);
+    assert!(paths[0].contains("offset=0"));
 }
 
 fn age_snapshots(root: &std::path::Path) {
