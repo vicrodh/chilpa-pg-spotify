@@ -29,6 +29,10 @@ account (renewable grant disabled, Web API paused, no audio): `searchDesktop`,
 web player's current hashes all returned 403 `Client/request not allowed`,
 as Home has since 0.3.4. Search therefore stays on the Web API.
 
+Owner smoke on Linux x86_64: the 0.3.12 package built from `9241ab1` has run
+with a live account since 2026-12-01; the installed files match that ZIP byte
+for byte. The release adds only test and CI changes on top of that source.
+
 ## Album barcodes 0.3.6 (phase 6)
 
 `src/catalog.rs:154` now carries `upc` from Web API `external_ids.upc` onto
