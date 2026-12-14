@@ -1,5 +1,38 @@
 # Validation
 
+## Web API quota 0.3.12
+
+Spotify answered a search with 429 `QUOTA_EXCEEDED` and `Retry-After: 46162`
+(about 12.8 hours); playback kept working through the session. Spotify counts
+the Development Mode quota per developer account, shared by all its Client
+IDs, and does not publish its size or whether it is one allowance for every
+route.
+
+- `src/usage.rs` counts each Web API send by route family and UTC day in
+  `web-api-usage.json`, seven days kept, `shared/` for the shared grant and
+  `quota/<route>` for each `QUOTA_EXCEEDED`. A quota answer still pauses only
+  its route family; `auth::tests::development_quota_does_not_block_unrelated_web_routes`
+  keeps that, and the new counts show whether other routes keep answering.
+- With one grant a search is one request for tracks, albums, artists and
+  playlists; the split stays only for a personal app plus a shared grant.
+  Answers are reused for six hours; partial answers are not cached.
+- Genre discovery reads one ten-row page per branch, two requests, cached for
+  the day of its key.
+
+`cargo test --locked --offline --bin plugin`: 124 passed, 1 ignored (the live
+Home diagnostic). Loopback fixtures only; no live Spotify request ran with
+this code.
+
+Pathfinder search was checked on 2026-12-01 against a disposable copy of an
+account (renewable grant disabled, Web API paused, no audio): `searchDesktop`,
+`searchTracks`, `searchAlbums`, `searchArtists` and `searchPlaylists` with the
+web player's current hashes all returned 403 `Client/request not allowed`,
+as Home has since 0.3.4. Search therefore stays on the Web API.
+
+Owner smoke on Linux x86_64: the 0.3.12 package built from `9241ab1` has run
+with a live account since 2026-12-01; the installed files match that ZIP byte
+for byte. The release adds only test and CI changes on top of that source.
+
 ## Album barcodes 0.3.6 (phase 6)
 
 `src/catalog.rs:154` now carries `upc` from Web API `external_ids.upc` onto

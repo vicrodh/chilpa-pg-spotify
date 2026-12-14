@@ -163,7 +163,7 @@ impl Limits {
         );
     }
 }
-fn family(route: &str) -> String {
+pub(crate) fn family(route: &str) -> String {
     let mut pieces: Vec<_> = route.split('/').filter(|p| !p.is_empty()).collect();
     for piece in &mut pieces {
         if piece.len() == 22 && piece.bytes().all(|b| b.is_ascii_alphanumeric()) {

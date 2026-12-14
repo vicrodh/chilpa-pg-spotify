@@ -189,6 +189,10 @@ fn array(value: &Value) -> &[Value] {
 fn rows(value: &Value, kind: &str) -> Vec<Value> {
     array(value).iter().filter_map(|v| card(v, kind)).collect()
 }
+/// Search results for a text change little within hours, and the same texts
+/// come back: typed again, or an artist page's scene resolving its names.
+const SEARCH_AGE: u64 = 21600;
+
 fn search_rows(value: Value, kinds: &[&str]) -> Result<Value> {
     let mut result = json!({"totals":{}});
     for kind in kinds {
@@ -314,12 +318,16 @@ impl Client {
         }
         let personal = self.primary_is_personal().await;
         let shared = self.has_shared_web().await;
+        // Every request spends the same Development Mode quota, so a search
+        // takes two only when a personal app and a shared grant each answer
+        // a half; with one grant every category goes in one request.
+        let split = personal && shared;
         let limit = params["limit"]
             .as_u64()
             .unwrap_or(10)
             .clamp(1, if personal { 10 } else { 20 });
-        let key = format!("search:v2:{personal}:{shared}:{query}:{offset}:{limit}");
-        self.cached(&key, 60, false, || async {
+        let key = format!("search:v3:{personal}:{shared}:{query}:{offset}:{limit}");
+        self.cached(&key, SEARCH_AGE, false, || async {
             tokio::time::timeout(std::time::Duration::from_secs(24), async {
                 let make_query = |kinds: &str| {
                     vec![
@@ -329,6 +337,22 @@ impl Client {
                         ("offset", offset.to_string()),
                     ]
                 };
+                if !split {
+                    let value = self
+                        .get_for_catalogue(
+                            crate::web_api::WebSource::Primary,
+                            "/search",
+                            &make_query("track,album,artist,playlist"),
+                        )
+                        .await
+                        .and_then(|v| search_rows(v, &["track", "album", "artist", "playlist"]))?;
+                    self.set_search_notice(None).await;
+                    let mut result = json!({"tracks":[],"albums":[],"artists":[],"playlists":[]});
+                    for (key, rows) in value.as_object().unwrap() {
+                        result[key] = rows.clone();
+                    }
+                    return Ok(result);
+                }
                 let catalogue_query = make_query("track,album,artist");
                 let playlist_query = make_query("playlist");
                 let (catalogue, playlists) = tokio::join!(
@@ -1761,6 +1785,17 @@ mod tests {
         );
     }
 
+    async fn split_grants(client: &Client) {
+        let mut account = client.account.lock().await;
+        account.client_id = "personal".into();
+        account.shared = Some(crate::state::WebGrant {
+            access_token: "test-only".into(),
+            refresh_token: "test-only".into(),
+            expires: u64::MAX,
+            scopes: vec![],
+        });
+    }
+
     #[tokio::test]
     async fn independent_searches_keep_valid_results_when_one_category_fails() {
         let body = json!({"tracks":{"items":[{"id":"1234567890123456789012","name":"Track"}]},"albums":{"items":[]},"artists":{"items":[]},"playlists":{"items":[{"id":"1234567890123456789012","name":"List"}]}}).to_string();
@@ -1769,6 +1804,7 @@ mod tests {
             ("/search?q=artist:Example", 403, "{}".into()),
         ])
         .await;
+        split_grants(&client).await;
         let result = client
             .search(&json!({"text":"artist:Example","limit":50}))
             .await
@@ -1791,12 +1827,34 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn one_grant_searches_every_category_in_one_request_reused_for_hours() {
+        let body = json!({
+            "tracks":{"items":[{"id":"1234567890123456789012","name":"Track"}],"total":1},
+            "albums":{"items":[],"total":0},
+            "artists":{"items":[],"total":0},
+            "playlists":{"items":[null,{"id":"1234567890123456789012","name":"List"}],"total":2}
+        })
+        .to_string();
+        let (client, _directory, worker) =
+            crate::fixtures::routed(vec![("/search?q=Example", 200, body)]).await;
+        let first = client.search(&json!({"text":"Example"})).await.unwrap();
+        assert_eq!(first["tracks"].as_array().unwrap().len(), 1);
+        assert_eq!(first["playlists"].as_array().unwrap().len(), 1);
+        assert_eq!(first["totals"]["playlists"], 2);
+        assert!(first.get("partial").is_none());
+        let reused = client.search(&json!({"text":"Example"})).await.unwrap();
+        assert_eq!(reused["tracks"], first["tracks"]);
+        let paths = worker.join().unwrap();
+        assert_eq!(paths.len(), 1);
+        assert!(paths[0].contains("type=track%2Calbum%2Cartist%2Cplaylist"));
+        assert_eq!(client.usage.lock().unwrap().today("search"), 1);
+        assert_eq!(SEARCH_AGE, 21600);
+    }
+
+    #[tokio::test]
     async fn search_failures_and_invalid_offsets_remain_terminal() {
-        let (client, _directory, worker) = crate::fixtures::routed(vec![
-            ("/search?q=Example", 403, "{}".into()),
-            ("/search?q=Example", 403, "{}".into()),
-        ])
-        .await;
+        let (client, _directory, worker) =
+            crate::fixtures::routed(vec![("/search?q=Example", 403, "{}".into())]).await;
         assert!(
             client
                 .search(&json!({"text":"Example","offset":1001}))
@@ -1804,7 +1862,7 @@ mod tests {
                 .is_err()
         );
         assert!(client.search(&json!({"text":"Example"})).await.is_err());
-        assert_eq!(worker.join().unwrap().len(), 2);
+        assert_eq!(worker.join().unwrap().len(), 1);
     }
 
     #[test]

@@ -10,8 +10,13 @@ use serde_json::{Value, json};
 use std::{collections::HashSet, time::Duration};
 
 const PAGE_SIZE: usize = 10;
-const MAX_PAGES: usize = 3;
+// One ten-row page per branch: every genre request spends the same Development
+// Mode quota as a search typed by the user.
+const MAX_PAGES: usize = 1;
 const MAX_ITEMS: usize = 20;
+// The cache key already carries the day, so a genre is read at most once a day
+// unless the page is refreshed.
+const GENRE_AGE: u64 = 86400;
 
 fn genre_name(params: &Value) -> Result<String> {
     let name = params["filters"]["genre"]
@@ -41,7 +46,7 @@ impl Client {
             .context("Invalid catalogue date.")?
             .date_naive();
         let key = format!("genre-discovery:v1:{genre}:{today}:{limit}");
-        self.cached(&key, 1200, params["refresh"] == true, || async {
+        self.cached(&key, GENRE_AGE, params["refresh"] == true, || async {
             tokio::time::timeout(
                 Duration::from_secs(24),
                 self.genre_fetch(&genre, today, limit),
@@ -72,7 +77,7 @@ impl Client {
     async fn genre_rows(&self, query: &str, kind: &str, limit: usize) -> Result<Vec<Value>> {
         let mut rows = Vec::new();
         let mut seen = HashSet::new();
-        // At most three ten-row responses per branch, owned by this request.
+        // At most MAX_PAGES ten-row responses per branch, owned by this request.
         // No worker or timer survives it; the existing bounded store owns snapshots.
         for page_index in 0..MAX_PAGES {
             let reply = self

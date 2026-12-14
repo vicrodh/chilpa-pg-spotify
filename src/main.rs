@@ -20,6 +20,7 @@ mod session_playlists;
 mod snapshot;
 mod state;
 mod stream;
+mod usage;
 mod web_api;
 mod wizard;
 
