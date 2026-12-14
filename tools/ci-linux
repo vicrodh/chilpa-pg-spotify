@@ -1,6 +1,8 @@
 #!/bin/sh
 set -eu
 cargo fetch --locked
-cargo test --locked --offline --bin plugin
+# Debug test futures outgrow the 2 MiB test thread on arm64; only the
+# tests get the larger stack, the release executable below keeps the default.
+RUST_MIN_STACK=8388608 cargo test --locked --offline --bin plugin
 python3 tools/build-native
 SPOTIFY_PLUGIN_BINARY="$PWD/target/release/plugin" python3 -m unittest discover -s tests -v
